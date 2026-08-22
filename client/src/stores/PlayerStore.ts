@@ -13,6 +13,9 @@ import useSettingsStore from '@/stores/SettingsStore';
  * PlayerManager 側からのイベントも UI 側からのイベントも PlayerEvents を通じて行う
  */
 export type PlayerEvents = {
+    LivePlaybackSeekRequested: {
+        start_at: number | null;
+    };
     // UI コンポーネントからプレイヤーに通知メッセージの送信を要求する
     // DPlayer.notice() の引数と同じで、そのまま DPlayer.notice() に渡される
     SendNotification: {
@@ -150,6 +153,30 @@ const usePlayerStore = defineStore('player', {
         // ライブ視聴: 現在のライブストリームのステータス
         // 既定で null (未視聴) とする
         live_stream_status: null as 'Offline' | 'Standby' | 'ONAir' | 'Idling' | 'Restart' | null,
+
+        // ライブ視聴: サーバー側プレイバックバッファの状態
+        live_playback_buffer: {
+            enabled: false,
+            error: null,
+            available_seconds: 0,
+            oldest_at: null,
+            newest_at: null,
+            size_bytes: 0,
+            max_bytes: 0,
+            min_seconds: 30,
+        } as {
+            enabled: boolean;
+            error: string | null;
+            available_seconds: number;
+            oldest_at: number | null;
+            newest_at: number | null;
+            size_bytes: number;
+            max_bytes: number;
+            min_seconds: number;
+        },
+
+        // ライブ視聴: 保存済み位置を再生中か
+        is_live_playback: false,
 
         // ライブ視聴: ニコニコ実況への接続に失敗した際のエラーメッセージ
         // null のとき、エラーは発生していないとみなす

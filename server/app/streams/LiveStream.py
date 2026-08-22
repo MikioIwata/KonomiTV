@@ -9,9 +9,11 @@ from hashids import Hashids
 from typing import ClassVar, Literal
 
 from app import logging
+from app.config import Config
 from app.constants import QUALITY_TYPES
 from app.schemas import LiveStreamStatus
 from app.streams.LiveEncodingTask import LiveEncodingTask
+from app.streams.LivePlaybackBuffer import LivePlaybackBuffer, PlaybackSegment
 from app.streams.LivePSIDataArchiver import LivePSIDataArchiver
 from app.utils.edcb.EDCBTuner import EDCBTuner
 
@@ -97,6 +99,11 @@ class LiveStreamClient():
         self._queue.put_nowait(stream_data)
 
 
+    def keepAlive(self) -> None:
+        """履歴データ送出中もクライアントのタイムアウトを防ぐ。"""
+        self._stream_data_read_at = time.time()
+
+
 class LiveStream():
     """ ライブストリームを管理するクラス """
 
@@ -150,6 +157,10 @@ class LiveStream():
             # ref: https://docs.astral.sh/ruff/rules/asyncio-dangling-task/
             instance._live_encoding_task_ref = None
 
+            # ライブプレイバック用ディスクバッファ
+            instance._playback_buffer = None
+            instance._playback_cleanup_task_ref = None
+
             # PSI/SI データアーカイバーのインスタンス
             ## LiveStreamsRouter からアクセスする必要があるためここに設置している
             instance.psi_data_archiver = None
@@ -186,6 +197,8 @@ class LiveStream():
         self._updated_at: float
         self._stream_data_written_at: float
         self._live_encoding_task_ref: asyncio.Task[None] | None
+        self._playback_buffer: LivePlaybackBuffer | None
+        self._playback_cleanup_task_ref: asyncio.Task[None] | None
         self.psi_data_archiver: LivePSIDataArchiver | None
         self.tuner: EDCBTuner | None
 
@@ -313,6 +326,22 @@ class LiveStream():
             instance = LiveEncodingTask(self)
             self._live_encoding_task_ref = asyncio.create_task(instance.run())
 
+        # 再接続中なら遅延清掃を取り消す
+        if self._playback_cleanup_task_ref is not None:
+            self._playback_cleanup_task_ref.cancel()
+            self._playback_cleanup_task_ref = None
+
+        # 保存先が無効な場合もライブ視聴自体は継続する
+        if self._playback_buffer is None:
+            config = Config()
+            self._playback_buffer = LivePlaybackBuffer(
+                config.tv.playback_buffer_directory,
+                self.live_stream_id,
+                config.tv.playback_buffer_max_bytes,
+            )
+            if self._playback_buffer.error is not None:
+                logging.warning(f'[Live: {self.live_stream_id}] Playback buffer disabled: {self._playback_buffer.error}')
+
         # ***** クライアントの登録 *****
 
         # ライブストリームクライアントのインスタンスを生成・登録する
@@ -348,6 +377,16 @@ class LiveStream():
         except ValueError:
             pass
         del client
+
+        # チャンネル変更・視聴終了後の短い再接続猶予を経て一時データを消去する
+        if len(self._clients) == 0 and self._playback_cleanup_task_ref is None:
+            async def cleanup_playback_buffer() -> None:
+                await asyncio.sleep(2)
+                if len(self._clients) == 0 and self._playback_buffer is not None:
+                    self._playback_buffer.close()
+                    self._playback_buffer = None
+                self._playback_cleanup_task_ref = None
+            self._playback_cleanup_task_ref = asyncio.create_task(cleanup_playback_buffer())
 
 
     def disconnectAll(self) -> None:
@@ -431,6 +470,11 @@ class LiveStream():
         self._status = status
         self._detail = detail
 
+        # ストリーム終了時は一時データを確実に消去する
+        if status == 'Offline' and self._playback_buffer is not None:
+            self._playback_buffer.close()
+            self._playback_buffer = None
+
         # 最終更新のタイムスタンプを更新
         self._updated_at = time.time()
 
@@ -457,6 +501,29 @@ class LiveStream():
         """
 
         return self._stream_data_written_at
+
+
+    def getPlaybackBufferStatus(self) -> dict[str, object]:
+        if self._playback_buffer is None:
+            return {
+                'enabled': False,
+                'error': None,
+                'available_seconds': 0.0,
+                'oldest_at': None,
+                'newest_at': None,
+                'size_bytes': 0,
+                'max_bytes': Config().tv.playback_buffer_max_bytes,
+                'min_seconds': Config().tv.playback_buffer_min_seconds,
+            }
+        status = self._playback_buffer.status()
+        status['min_seconds'] = Config().tv.playback_buffer_min_seconds
+        return status
+
+
+    def getPlaybackSegments(self, start_at: float) -> list[PlaybackSegment]:
+        if self._playback_buffer is None or self._playback_buffer.enabled is False:
+            return []
+        return [segment for segment in self._playback_buffer.snapshot() if segment.ended_at >= start_at]
 
 
     async def writeStreamData(self, stream_data: bytes) -> None:
@@ -492,3 +559,5 @@ class LiveStream():
         # ストリームデータが空でなければ、最終書き込み時刻を更新
         if stream_data != b'':
             self._stream_data_written_at = now
+            if self._playback_buffer is not None:
+                self._playback_buffer.write(stream_data, now)

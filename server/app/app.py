@@ -46,6 +46,7 @@ from app.routers import (
 )
 from app.routers import VideoStreamsRouter
 from app.streams.LiveStream import LiveStream
+from app.streams.LivePlaybackBuffer import LivePlaybackBuffer
 from app.utils.edcb.EDCBTuner import EDCBTuner
 
 
@@ -184,6 +185,9 @@ recorded_scan_task: RecordedScanTask | None = None
 @app.on_event('startup')
 async def Startup():
     global recorded_scan_task
+
+    # 前回異常終了時に残ったプレイバック用一時データだけを清掃する
+    LivePlaybackBuffer.cleanup_stale(CONFIG.tv.playback_buffer_directory)
 
     # チャンネル情報を更新
     await Channel.update()
