@@ -1,6 +1,9 @@
 
 # <img width="350" src="https://user-images.githubusercontent.com/39271166/134050201-8110f076-a939-4b62-8c86-7beaa3d4728c.png" alt="KonomiTV">　<!-- omit in toc -->
 
+> [!NOTE]
+> このフォークの `live-playback-buffer` ブランチには、ライブ視聴のディスク型プレイバックバッファと、SABA向け AMD VA-API エンコード対応が含まれます。プレイバックは保存先が有効な場合だけ動作し、30秒蓄積後にゲージを表示します。仕様は [docs/LivePlaybackBuffer.md](docs/LivePlaybackBuffer.md) を参照してください。SABAとIRUKAではエンコード設定を共通化せず、それぞれの現行ポリシーを維持します。
+
 <img width="100%" src="https://github.com/user-attachments/assets/6971f354-0418-4305-bf6d-b061142ffec6"><br>
 
 **いろいろな場所とデバイスでテレビと録画を快適に見れる、モダンな Web ベースのソフトウェアです。**
