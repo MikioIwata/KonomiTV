@@ -4,6 +4,8 @@
         'watch-player--virtual-keyboard-display': playerStore.is_virtual_keyboard_display && Utils.hasActiveElementClass('dplayer-comment-input'),
         'watch-player--video': playback_mode === 'Video',
         'watch-player--pure-black': settingsStore.settings.use_pure_black_player_background,
+        'watch-player--fullscreen': playerStore.is_fullscreen,
+        'watch-player--control-display': playerStore.is_control_display,
     }">
         <div class="watch-player__background-wrapper">
             <div class="watch-player__background" :class="{
@@ -23,7 +25,11 @@
                 :max="Math.floor(playerStore.live_playback_buffer.available_seconds)" step="1"
                 @change="handlePlaybackSeek">
             <span>-{{ Math.max(0, Math.floor(playerStore.live_playback_buffer.available_seconds - playbackPosition)) }}秒</span>
-            <button v-if="playerStore.is_live_playback" type="button" @click="returnToLive">ライブへ戻る</button>
+            <button v-if="playerStore.is_live_playback" v-ftooltip.top="'ライブへ戻る'" type="button"
+                aria-label="ライブへ戻る" @click="returnToLive">
+                <Icon class="watch-player__playback-live-icon" icon="fluent:live-24-filled" width="20px" />
+                <span class="watch-player__playback-live-label">ライブへ戻る</span>
+            </button>
         </div>
         <div class="watch-player__dplayer-setting-cover"
             :class="{'watch-player__dplayer-setting-cover--display': playerStore.is_player_setting_panel_open}"
@@ -548,10 +554,81 @@ _::-webkit-full-page-media, _:future, :root .dplayer-icon:hover .dplayer-icon-co
             font-variant-numeric: tabular-nums;
         }
         button {
+            display: flex;
+            align-items: center;
+            gap: 5px;
             padding: 4px 8px;
             color: #ffffff;
             border: 1px solid rgba(255, 255, 255, 0.65);
             border-radius: 5px;
+        }
+        .watch-player__playback-live-icon {
+            display: none;
+        }
+    }
+
+    // フルスクリーン時は DPlayer の操作アイコン列に馴染むコンパクトな表示にする
+    &.watch-player--fullscreen {
+        .watch-player__playback {
+            left: 138px;
+            bottom: 7px;
+            gap: 8px;
+            width: min(42vw, 520px);
+            height: 38px;
+            padding: 0 8px;
+            color: rgba(255, 255, 255, 0.72);
+            background: rgba(20, 20, 24, 0.28);
+            border-radius: 5px;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transform: none;
+            transition: opacity 0.3s ease, visibility 0.3s ease, background-color 0.2s ease;
+
+            &:hover, &:focus-within {
+                color: rgba(255, 255, 255, 0.92);
+                background: rgba(20, 20, 24, 0.56);
+            }
+            input {
+                min-width: 90px;
+                height: 18px;
+                opacity: 0.72;
+                cursor: pointer;
+                &:hover, &:focus-visible {
+                    opacity: 1;
+                }
+            }
+            span {
+                min-width: 52px;
+                font-size: 13px;
+            }
+            button {
+                justify-content: center;
+                width: 34px;
+                height: 34px;
+                padding: 0;
+                color: rgba(255, 255, 255, 0.8);
+                border: 0;
+                border-radius: 50%;
+                opacity: 0.8;
+                &:hover, &:focus-visible {
+                    color: #ffffff;
+                    background: rgba(255, 255, 255, 0.12);
+                    opacity: 1;
+                }
+            }
+            .watch-player__playback-live-icon {
+                display: block;
+            }
+            .watch-player__playback-live-label {
+                display: none;
+            }
+        }
+
+        &.watch-player--control-display .watch-player__playback {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
         }
     }
 
