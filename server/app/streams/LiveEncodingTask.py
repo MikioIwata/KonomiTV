@@ -128,11 +128,11 @@ class LiveEncodingTask:
 
         # 入力
         ## -analyzeduration をつけることで、ストリームの分析時間を短縮できる
-        options.append(f'-f mpegts -analyzeduration {analyzeduration} -i pipe:0')
+        options.append(f'-vaapi_device /dev/dri/renderD128 -f mpegts -analyzeduration {analyzeduration} -i pipe:0')
 
         # ストリームのマッピング
         ## 音声切り替えのため、主音声・副音声両方をエンコード後の TS に含む
-        options.append('-map 0:v:0 -map 0:a:0 -map 0:a:1 -map 0:d? -ignore_unknown')
+        options.append('-map 0:v:0 -map 0:a:0? -map 0:a:1? -map 0:d? -ignore_unknown')
 
         # フラグ
         ## 主に FFmpeg の起動を高速化するための設定
@@ -146,11 +146,14 @@ class LiveEncodingTask:
         if QUALITY[quality].is_hevc is True:
             options.append('-vcodec libx265')  # H.265/HEVC (通信節約モード)
         else:
-            options.append('-vcodec libx264')  # H.264
+            options.append('-vcodec h264_vaapi')  # H.264 (AMD VAAPI)
 
         ## ビットレートと品質
         options.append(f'-flags +cgop -vb {QUALITY[quality].video_bitrate} -maxrate {QUALITY[quality].video_bitrate_max}')
-        options.append('-preset veryfast -aspect 16:9')
+        if QUALITY[quality].is_hevc is True:
+            options.append('-preset veryfast -aspect 16:9')
+        else:
+            options.append('-aspect 16:9')
         if QUALITY[quality].is_hevc is True:
             options.append('-profile:v main')
         else:
@@ -172,11 +175,11 @@ class LiveEncodingTask:
 
         ## インターレース解除 (60i → 60p (フレームレート: 60fps))
         if QUALITY[quality].is_60fps is True:
-            options.append(f'-vf yadif=mode=1:parity=-1:deint=1,scale={video_width}:{video_height}')
+            options.append(f'-vf format=nv12,hwupload,deinterlace_vaapi=rate=field,scale_vaapi=w={video_width}:h={video_height}')
             options.append(f'-r 60000/1001 -g {int(gop_length_second * 60)}')
         ## インターレース解除 (60i → 30p (フレームレート: 30fps))
         else:
-            options.append(f'-vf yadif=mode=0:parity=-1:deint=1,scale={video_width}:{video_height}')
+            options.append(f'-vf format=nv12,hwupload,deinterlace_vaapi=rate=frame,scale_vaapi=w={video_width}:h={video_height}')
             options.append(f'-r 30000/1001 -g {int(gop_length_second * 30)}')
 
         # 音声
@@ -215,7 +218,7 @@ class LiveEncodingTask:
 
         # ストリームのマッピング
         # 音声切り替えのため、主音声・副音声両方をエンコード後の TS に含む
-        options.append('-map 0:a:0 -map 0:a:1 -map 0:d? -ignore_unknown')
+        options.append('-map 0:a:0? -map 0:a:1? -map 0:d? -ignore_unknown')
 
         # フラグ
         ## 主に FFmpeg の起動を高速化するための設定

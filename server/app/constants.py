@@ -52,7 +52,9 @@ LIBRARY_DIR = BASE_DIR / 'thirdparty'
 LIBRARY_EXTENSION = ('.exe' if sys.platform == 'win32' else '.elf')
 LIBRARY_PATH = {
     'Akebi': str(LIBRARY_DIR / 'Akebi/akebi-https-server') + LIBRARY_EXTENSION,
-    'FFmpeg': str(LIBRARY_DIR / 'FFmpeg/ffmpeg') + LIBRARY_EXTENSION,
+    # The bundled FFmpeg crashes in libavfilter with VA-API on this AMD host.
+    # The system FFmpeg is stable with the same render device and filters.
+    'FFmpeg': '/usr/bin/ffmpeg' if sys.platform != 'win32' else str(LIBRARY_DIR / 'FFmpeg/ffmpeg') + LIBRARY_EXTENSION,
     'FFprobe': str(LIBRARY_DIR / 'FFmpeg/ffprobe') + LIBRARY_EXTENSION,
     'QSVEncC': str(LIBRARY_DIR / 'QSVEncC/QSVEncC') + LIBRARY_EXTENSION,
     'NVEncC': str(LIBRARY_DIR / 'NVEncC/NVEncC') + LIBRARY_EXTENSION,
@@ -264,8 +266,8 @@ QUALITY: dict[QUALITY_TYPES, Quality] = {
         is_60fps = False,
         width = 1280,
         height = 720,
-        video_bitrate = '4500K',
-        video_bitrate_max = '6200K',
+        video_bitrate = '2000K',
+        video_bitrate_max = '3000K',
         audio_bitrate = '192K',
     ),
     '720p-hevc': Quality(
