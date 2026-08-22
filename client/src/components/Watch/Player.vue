@@ -18,6 +18,13 @@
             :class="{'watch-player__buffering--display': playerStore.is_video_buffering}">
         </v-progress-circular>
         <div class="watch-player__dplayer"></div>
+        <div v-if="playback_mode === 'Live' && playbackAvailable" class="watch-player__playback">
+            <input v-model.number="playbackPosition" type="range" min="0"
+                :max="Math.floor(playerStore.live_playback_buffer.available_seconds)" step="1"
+                @change="handlePlaybackSeek">
+            <span>-{{ Math.max(0, Math.floor(playerStore.live_playback_buffer.available_seconds - playbackPosition)) }}秒</span>
+            <button v-if="playerStore.is_live_playback" type="button" @click="returnToLive">ライブへ戻る</button>
+        </div>
         <div class="watch-player__dplayer-setting-cover"
             :class="{'watch-player__dplayer-setting-cover--display': playerStore.is_player_setting_panel_open}"
             @click="handleSettingCoverClick"></div>
@@ -43,7 +50,7 @@
 </template>
 <script setup lang="ts">
 
-import { PropType } from 'vue';
+import { computed, PropType, ref, watch } from 'vue';
 
 import useChannelsStore from '@/stores/ChannelsStore';
 import usePlayerStore from '@/stores/PlayerStore';
@@ -62,6 +69,28 @@ defineProps({
 const channelsStore = useChannelsStore();
 const playerStore = usePlayerStore();
 const settingsStore = useSettingsStore();
+const playbackPosition = ref(0);
+const playbackAvailable = computed(() =>
+    playerStore.live_playback_buffer.enabled &&
+    playerStore.live_playback_buffer.available_seconds >= playerStore.live_playback_buffer.min_seconds
+);
+watch(() => playerStore.live_playback_buffer.available_seconds, (seconds) => {
+    if (playerStore.is_live_playback === false) playbackPosition.value = Math.floor(seconds);
+});
+const handlePlaybackSeek = () => {
+    const oldest_at = playerStore.live_playback_buffer.oldest_at;
+    if (oldest_at === null) return;
+    const live_edge = playerStore.live_playback_buffer.available_seconds;
+    if (playbackPosition.value >= live_edge - 1) {
+        returnToLive();
+    } else {
+        playerStore.event_emitter.emit('LivePlaybackSeekRequested', {start_at: oldest_at + playbackPosition.value});
+    }
+};
+const returnToLive = () => {
+    playbackPosition.value = Math.floor(playerStore.live_playback_buffer.available_seconds);
+    playerStore.event_emitter.emit('LivePlaybackSeekRequested', {start_at: null});
+};
 
 // watch-player__dplayer-setting-cover がクリックされたとき、設定パネルを閉じる
 const handleSettingCoverClick = () => {
@@ -492,6 +521,38 @@ _::-webkit-full-page-media, _:future, :root .dplayer-icon:hover .dplayer-icon-co
     }
     @include smartphone-vertical {
         aspect-ratio: 16 / 9;
+    }
+
+    .watch-player__playback {
+        display: flex;
+        position: absolute;
+        left: 50%;
+        bottom: 78px;
+        align-items: center;
+        gap: 10px;
+        width: min(70%, 720px);
+        padding: 8px 12px;
+        color: #ffffff;
+        background: rgba(20, 20, 24, 0.86);
+        border-radius: 8px;
+        transform: translateX(-50%);
+        z-index: 40;
+
+        input {
+            flex: 1;
+            accent-color: rgb(var(--v-theme-primary));
+        }
+        span {
+            min-width: 58px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+        button {
+            padding: 4px 8px;
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.65);
+            border-radius: 5px;
+        }
     }
 
     &.watch-player--video {

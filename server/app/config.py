@@ -300,6 +300,9 @@ class _ServerSettingsServer(BaseModel):
 class _ServerSettingsTV(BaseModel):
     max_alive_time: PositiveInt = 10
     debug_mode_ts_path: FilePath | None = None
+    playback_buffer_directory: Path | None = None
+    playback_buffer_max_bytes: PositiveInt = 2 * 1024 * 1024 * 1024
+    playback_buffer_min_seconds: PositiveInt = 30
 
 class _ServerSettingsVideo(BaseModel):
     recorded_folders: list[DirectoryPath] = []

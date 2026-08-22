@@ -66,6 +66,8 @@ class PlayerController {
 
     // ライブ視聴: mpegts.js のバッファ詰まり対策で定期的に強制シークするインターバルをキャンセルする関数
     private live_force_seek_interval_timer_cancel: (() => void) | null = null;
+    private live_playback_status_interval_timer_cancel: (() => void) | null = null;
+    private live_playback_start_at: number | null = null;
 
     // ビデオ視聴: ビデオストリームのアクティブ状態を維持するために Keep-Alive API にリクエストを送るインターバルのキャンセルする関数
     private video_keep_alive_interval_timer_cancel: (() => void) | null = null;
@@ -290,6 +292,8 @@ class PlayerController {
                 if (this.playback_mode === 'Live') {
                     // ライブストリーミング API のベース URL
                     const streaming_api_base_url = `${Utils.api_base_url}/streams/live/${channels_store.channel.current.display_channel_id}`;
+                    const playback_query = this.live_playback_start_at !== null ?
+                        `?start_at=${this.live_playback_start_at}` : '';
                     // ラジオチャンネルの場合
                     // API が受け付ける画質の値は通常のチャンネルと同じだが (手抜き…)、実際の画質は 48KHz/192kbps で固定される
                     // ラジオチャンネルの場合は、1080p と渡しても 48kHz/192kbps 固定の音声だけの MPEG-TS が配信される
@@ -297,7 +301,7 @@ class PlayerController {
                         qualities.push({
                             name: '48kHz/192kbps',
                             type: 'mpegts',
-                            url: `${streaming_api_base_url}/1080p/mpegts`,
+                            url: `${streaming_api_base_url}/1080p/mpegts${playback_query}`,
                         });
                     // 通常のチャンネルの場合
                     } else {
@@ -307,7 +311,7 @@ class PlayerController {
                                 // 1080p-60fps のみ、見栄えの観点から表示上 "1080p (60fps)" と表示する
                                 name: quality_name === '1080p-60fps' ? '1080p (60fps)' : quality_name,
                                 type: 'mpegts',
-                                url: `${streaming_api_base_url}/${quality_name}${hevc_prefix}/mpegts`,
+                                url: `${streaming_api_base_url}/${quality_name}${hevc_prefix}/mpegts${playback_query}`,
                             });
                         }
                     }
@@ -486,7 +490,7 @@ class PlayerController {
                         // HTMLMediaElement の内部バッファによるライブストリームの遅延を追跡する
                         // liveBufferLatencyChasing と異なり、いきなり再生時間をスキップするのではなく、
                         // 再生速度を少しだけ上げることで再生を途切れさせることなく遅延を追跡する
-                        liveSync: this.quality_profile.tv_low_latency_mode,
+                        liveSync: this.quality_profile.tv_low_latency_mode && this.live_playback_start_at === null,
                         // 許容する HTMLMediaElement の内部バッファの最大値 (秒単位, 3秒)
                         liveSyncMaxLatency: 3,
                         // HTMLMediaElement の内部バッファ (遅延) が liveSyncMaxLatency を超えたとき、ターゲットとする遅延時間 (秒単位)
@@ -695,6 +699,16 @@ class PlayerController {
         player_store.event_emitter.on('SendNotification', (event) => {
             if (this.destroyed === true || this.player === null) return;
             this.player.notice(event.message, event.duration, event.opacity, event.color);
+        });
+
+        player_store.event_emitter.off('LivePlaybackSeekRequested');
+        player_store.event_emitter.on('LivePlaybackSeekRequested', async (event) => {
+            if (this.playback_mode !== 'Live' || this.destroyed === true) return;
+            this.live_playback_start_at = event.start_at;
+            player_store.is_live_playback = event.start_at !== null;
+            await this.destroy();
+            await Utils.sleep(0.25);
+            await this.init();
         });
 
         // PlayerManager からプレイヤーの再起動が必要になったことを通知されたときのイベントハンドラーを登録する
@@ -908,11 +922,28 @@ class PlayerController {
         if (this.playback_mode === 'Live') {
             this.live_force_seek_interval_timer_cancel = Utils.setIntervalInWorker(() => {
                 if (this.player === null) return;
+                if (this.live_playback_start_at !== null) return;
                 if ((this.player.video.paused && this.player.video.buffered.length >= 1) &&
                     (this.player.video.buffered.end(0) - this.player.video.currentTime > 30)) {
                     this.player.sync();
                 }
             }, 60 * 1000);
+
+            const update_playback_status = async () => {
+                if (this.player === null) return;
+                const quality = PlayerUtils.extractVideoAPIQualityFromDPlayer(this.player);
+                const channel_id = channels_store.channel.current.display_channel_id;
+                const response = await APIClient.get<typeof player_store.live_playback_buffer>(
+                    `/streams/live/${channel_id}/${quality}/playback/status`,
+                );
+                if (response.type === 'success') {
+                    player_store.live_playback_buffer = response.data;
+                }
+            };
+            void update_playback_status();
+            this.live_playback_status_interval_timer_cancel = Utils.setIntervalInWorker(() => {
+                void update_playback_status();
+            }, 2 * 1000);
         }
 
         // ビデオ視聴: ビデオストリームのアクティブ状態を維持するために 5 秒おきに Keep-Alive API にリクエストを送る
@@ -1854,6 +1885,10 @@ class PlayerController {
         if (this.live_force_seek_interval_timer_cancel !== null) {
             this.live_force_seek_interval_timer_cancel();
             this.live_force_seek_interval_timer_cancel = null;
+        }
+        if (this.live_playback_status_interval_timer_cancel !== null) {
+            this.live_playback_status_interval_timer_cancel();
+            this.live_playback_status_interval_timer_cancel = null;
         }
         if (this.video_keep_alive_interval_timer_cancel !== null) {
             this.video_keep_alive_interval_timer_cancel();

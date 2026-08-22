@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import HTTPException
 from fastapi import Path
+from fastapi import Query
 from fastapi import status
 from fastapi.requests import Request
 from fastapi.responses import Response
@@ -54,6 +55,18 @@ async def ValidateQuality(quality: Annotated[str, Path(description='映像の品
         )
 
     return quality
+
+
+@router.get(
+    '/{display_channel_id}/{quality}/playback/status',
+    summary = 'ライブプレイバックバッファ状態 API',
+)
+async def LivePlaybackBufferStatusAPI(
+    display_channel_id: Annotated[str, Depends(ValidateChannelID)],
+    quality: Annotated[QUALITY_TYPES, Depends(ValidateQuality)],
+):
+    """プレイバックバッファの有効状態・保持範囲・使用量を返す。"""
+    return LiveStream(display_channel_id, quality).getPlaybackBufferStatus()
 
 
 @router.get(
@@ -286,6 +299,7 @@ async def LiveMPEGTSStreamAPI(
     request: Request,
     display_channel_id: Annotated[str, Depends(ValidateChannelID)],
     quality: Annotated[QUALITY_TYPES, Depends(ValidateQuality)],
+    start_at: Annotated[float | None, Query(description='プレイバック開始 UNIX 時刻')] = None,
 ):
     """
     ライブ MPEG-TS ストリームを配信する。
@@ -301,9 +315,21 @@ async def LiveMPEGTSStreamAPI(
     ## 接続時に Offline だった場合は自動的にエンコードタスクが起動される
     live_stream = LiveStream(display_channel_id, quality)
     live_stream_client = await live_stream.connect('mpegts')
+    playback_segments = live_stream.getPlaybackSegments(start_at) if start_at is not None else []
 
     # ライブストリームを出力するジェネレーター
     async def generator():
+        # 指定位置以降の保存済みデータを先に送出し、その後現在のライブ配信へ追いつく
+        for segment in playback_segments:
+            try:
+                with segment.path.open('rb') as segment_file:
+                    while chunk := segment_file.read(1024 * 1024):
+                        live_stream_client.keepAlive()
+                        yield chunk
+            except FileNotFoundError:
+                # 容量上限による削除と競合した場合は次のセグメントへ進む
+                continue
+
         while True:
 
             # リクエストがキャンセル（切断）されている場合
