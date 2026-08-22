@@ -546,7 +546,7 @@ _::-webkit-full-page-media, _:future, :root .dplayer-icon:hover .dplayer-icon-co
 
         input {
             flex: 1;
-            accent-color: rgb(var(--v-theme-primary));
+            accent-color: #9ca3af;
         }
         span {
             min-width: 58px;
@@ -592,6 +592,7 @@ _::-webkit-full-page-media, _:future, :root .dplayer-icon:hover .dplayer-icon-co
             input {
                 min-width: 90px;
                 height: 18px;
+                accent-color: #aeb4bd;
                 opacity: 0.72;
                 cursor: pointer;
                 &:hover, &:focus-visible {
