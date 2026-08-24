@@ -703,9 +703,20 @@ class PlayerController {
 
         player_store.event_emitter.off('LivePlaybackSeekRequested');
         player_store.event_emitter.on('LivePlaybackSeekRequested', async (event) => {
-            if (this.playback_mode !== 'Live' || this.destroyed === true) return;
-            this.live_playback_start_at = event.start_at;
-            player_store.is_live_playback = event.start_at !== null;
+            if (this.playback_mode !== 'Live' || this.destroyed === true || this.player === null) return;
+            let start_at = event.start_at;
+            if (event.offset_seconds !== undefined) {
+                const oldest_at = player_store.live_playback_buffer.oldest_at;
+                if (oldest_at === null) return;
+                const live_edge_at = oldest_at + player_store.live_playback_buffer.available_seconds;
+                const current_at = this.live_playback_start_at === null ?
+                    live_edge_at : this.live_playback_start_at + this.player.video.currentTime;
+                const target_at = Math.max(oldest_at, current_at + event.offset_seconds);
+                start_at = target_at >= live_edge_at - 1 ? null : target_at;
+            }
+            if (start_at === undefined) return;
+            this.live_playback_start_at = start_at;
+            player_store.is_live_playback = start_at !== null;
             await this.destroy();
             await Utils.sleep(0.25);
             await this.init();

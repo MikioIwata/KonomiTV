@@ -154,6 +154,18 @@ class KeyboardShortcutManager implements PlayerManager {
                 this.player.toggle();
             }},
 
+            // ←: ライブプレイバック: 10秒早戻し
+            {mode: 'Live', key: 'ArrowLeft', repeat: false, ctrl: false, shift: false, alt: false, handler: () => {
+                if (player_store.live_playback_buffer.enabled === false) return;
+                player_store.event_emitter.emit('LivePlaybackSeekRequested', {offset_seconds: -10});
+            }},
+
+            // →: ライブプレイバック: 10秒早送り
+            {mode: 'Live', key: 'ArrowRight', repeat: false, ctrl: false, shift: false, alt: false, handler: () => {
+                if (player_store.live_playback_buffer.enabled === false) return;
+                player_store.event_emitter.emit('LivePlaybackSeekRequested', {offset_seconds: 10});
+            }},
+
             // Ctrl + ←: ライブ視聴: 停止して0.5秒早戻し
             {mode: 'Live', key: 'ArrowLeft', repeat: true, ctrl: true, shift: false, alt: false, handler: () => {
                 if (this.player.video.paused === false) {

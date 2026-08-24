@@ -14,7 +14,8 @@ import useSettingsStore from '@/stores/SettingsStore';
  */
 export type PlayerEvents = {
     LivePlaybackSeekRequested: {
-        start_at: number | null;
+        start_at?: number | null;
+        offset_seconds?: number;
     };
     // UI コンポーネントからプレイヤーに通知メッセージの送信を要求する
     // DPlayer.notice() の引数と同じで、そのまま DPlayer.notice() に渡される
